@@ -1,0 +1,88 @@
+{
+  "entities": {
+    "organizations": {
+      "title": "Organization",
+      "description": "A company or group that manages members and projects.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name of the organization" },
+        "description": { "type": "string", "description": "Brief bio of the organization" },
+        "logoUrl": { "type": "string", "description": "URL to the organization logo" },
+        "website": { "type": "string", "description": "Official website URL" },
+        "adminUid": { "type": "string", "description": "UID of the organization admin" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "adminUid"]
+    },
+    "users": {
+      "title": "User Profile",
+      "description": "A digital identity for an employee or member.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "description": "Full name" },
+        "email": { "type": "string", "description": "User email" },
+        "photoUrl": { "type": "string", "description": "Profile picture URL" },
+        "bio": { "type": "string", "description": "Personal bio" },
+        "role": { "type": "string", "description": "Role within the organization" },
+        "orgId": { "type": "string", "description": "ID of the associated organization" },
+        "skills": { "type": "array", "items": { "type": "string" } },
+        "githubUsername": { "type": "string" },
+        "isPublic": { "type": "boolean" },
+        "trustScore": { "type": "number" },
+        "onboardingCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "email", "isPublic", "createdAt"]
+    },
+    "projects": {
+      "title": "Project",
+      "description": "An initiative or work item within an organization.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "orgId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "completed", "on-hold"] },
+        "startDate": { "type": "string", "format": "date-time" },
+        "endDate": { "type": "string", "format": "date-time" },
+        "team": { "type": "array", "items": { "type": "string" }, "description": "List of user UIDs" }
+      },
+      "required": ["title", "orgId"]
+    },
+    "contributions": {
+      "title": "Contribution",
+      "description": "A specific task or achievement by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "type": "string", "enum": ["task", "milestone", "achievement", "commit", "project", "event"] },
+        "proofUrl": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "verifiedBy": { "type": "string", "description": "Admin UID who verified this" },
+        "date": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "description", "date", "verified"]
+    }
+  },
+  "firestore": {
+    "organizations": {
+      "schema": "organizations",
+      "description": "Collection of organizations"
+    },
+    "users": {
+      "schema": "users",
+      "description": "Collection of user profiles"
+    },
+    "projects": {
+      "schema": "projects",
+      "description": "Collection of projects"
+    },
+    "contributions": {
+      "schema": "contributions",
+      "description": "Collection of user contributions"
+    }
+  }
+}

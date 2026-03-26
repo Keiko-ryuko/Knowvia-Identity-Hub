@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: uid
+    // Fields:
+    //   - displayName: string (required)
+    //   - email: string (required)
+    //   - photoUrl: string (optional)
+    //   - bio: string (optional)
+    //   - role: string (optional)
+    //   - orgId: string (optional)
+    //   - skills: list (required, items: string or {name: string, verified: bool})
+    //   - githubUsername: string (optional)
+    //   - isPublic: bool (required)
+    //   - trustScore: number (optional)
+    //   - createdAt: timestamp (required)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: organizations
+    // Document ID: auto-generated
+    // Fields:
+    //   - name: string (required)
+    //   - description: string (optional)
+    //   - logoUrl: string (optional)
+    //   - website: string (optional)
+    //   - adminUid: string (required)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: projects
+    // Document ID: auto-generated
+    // Fields:
+    //   - title: string (required)
+    //   - description: string (required)
+    //   - orgId: string (required)
+    //   - status: string (required, enum: active, completed, on-hold)
+    //   - startDate: timestamp (required)
+    //   - endDate: timestamp (optional)
+    //   - team: list (required, uids)
+    //
+    // Collection: contributions
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required)
+    //   - projectId: string (optional)
+    //   - description: string (required)
+    //   - type: string (required, enum: task, milestone, achievement, project, event, commit)
+    //   - proofUrl: string (optional)
+    //   - verified: bool (required)
+    //   - verifiedBy: string (optional)
+    //   - date: string (required, ISO 8601)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin(orgId) {
+      return isAuthenticated() && get(/databases/$(database)/documents/organizations/$(orgId)).data.adminUid == request.auth.uid;
+    }
+
+    function isSystemAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.email == "motanatswa591@gmail.com" && request.auth.token.email_verified == true
+      );
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['displayName', 'email', 'skills', 'isPublic']) &&
+             data.displayName is string && data.displayName.size() < 100 &&
+             data.email is string && data.email.size() < 100 &&
+             data.skills is list && data.skills.size() < 50 &&
+             data.isPublic is bool &&
+             (!('orgId' in data) || (data.orgId is string)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() < 1000)) &&
+             (!('githubUsername' in data) || (data.githubUsername is string && data.githubUsername.size() < 100)) &&
+             (!('trustScore' in data) || (data.trustScore is number && data.trustScore >= 0 && data.trustScore <= 100)) &&
+             (!('onboardingCompleted' in data) || (data.onboardingCompleted is bool));
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'message', 'type', 'read', 'createdAt']) &&
+             data.userId is string &&
+             data.title is string && data.title.size() < 200 &&
+             data.message is string && data.message.size() < 1000 &&
+             data.type in ['skill_request', 'project_assigned', 'contribution_verified', 'system'] &&
+             data.read is bool;
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['name', 'adminUid']) &&
+             data.name is string && data.name.size() < 100 &&
+             data.adminUid is string;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['title', 'description', 'orgId', 'status', 'startDate', 'team']) &&
+             data.title is string && data.title.size() < 200 &&
+             data.status in ['active', 'completed', 'on-hold'] &&
+             data.team is list && data.team.size() < 100;
+    }
+
+    function isValidContribution(data) {
+      return data.keys().hasAll(['userId', 'description', 'type', 'verified', 'date']) &&
+             data.userId == request.auth.uid &&
+             data.description is string && data.description.size() < 1000 &&
+             data.type in ['task', 'milestone', 'achievement', 'project', 'event', 'commit'] &&
+             data.verified == false &&
+             (!('proofUrl' in data) || (data.proofUrl is string && data.proofUrl.size() < 500));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() || resource.data.isPublic == true;
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if (isOwner(userId) && isValidUser(request.resource.data) &&
+                       request.resource.data.email == resource.data.email) ||
+                       (isAuthenticated() && isAdmin(resource.data.orgId) && 
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skills', 'trustScore', 'updatedAt']));
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow create: if isAuthenticated() && isValidNotification(request.resource.data);
+      allow update: if isAuthenticated() && request.auth.uid == resource.data.userId && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    match /organizations/{orgId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && isValidOrganization(request.resource.data);
+      allow update: if isAdmin(orgId) && isValidOrganization(request.resource.data);
+    }
+
+    match /projects/{projectId} {
+      allow read: if true;
+      allow create: if isAdmin(request.resource.data.orgId) && isValidProject(request.resource.data);
+      allow update: if isAdmin(resource.data.orgId) && isValidProject(request.resource.data);
+    }
+
+    match /contributions/{contributionId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && isValidContribution(request.resource.data);
+      allow update: if (isOwner(resource.data.userId) && isValidContribution(request.resource.data)) ||
+                      (isAdmin(get(/databases/$(database)/documents/users/$(resource.data.userId)).data.orgId) && 
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verified', 'verifiedBy']));
+      allow delete: if isOwner(resource.data.userId) && resource.data.verified == false;
+    }
+  }
+}
